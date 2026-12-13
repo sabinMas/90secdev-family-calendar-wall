@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Family Calendar Wall</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #e8eaed;
+    --muted: #9aa0ab;
+    --accent: #5b9dff;
+    --today: #243049;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    padding-top: calc(14px + env(safe-area-inset-top));
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 {
+    font-size: 18px;
+    margin: 0;
+    font-weight: 600;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .week-label { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+  .icon-btn {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 15px;
+    cursor: pointer;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .icon-btn:active { transform: scale(0.96); }
+  .icon-btn.nav { padding: 9px 13px; }
+
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    -webkit-overflow-scrolling: touch;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  .filter {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+    background: var(--panel-2);
+    border: 2px solid transparent;
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 7px 14px 7px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .filter .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .filter.active { color: var(--text); border-color: var(--text); }
+  .filter:active { transform: scale(0.97); }
+
+  main {
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: auto;
+    padding: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(150px, 1fr));
+    gap: 10px;
+    min-height: 100%;
+  }
+
+  .day {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    min-height: 220px;
+    overflow: hidden;
+  }
+  .day.today {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent) inset;
+  }
+  .day-head {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .day.today .day-head { background: var(--today); }
+  .day-name { font-weight: 600; font-size: 14px; }
+  .day-date { color: var(--muted); font-size: 12px; }
+  .day.today .day-date { color: var(--accent); }
+
+  .events {
+    flex: 1;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .event {
+    position: relative;
+    background: var(--panel-2);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 7px 26px 7px 10px;
+    font-size: 13px;
+  }
+  .event .time { color: var(--muted); font-size: 11px; display: block; }
+  .event .title { font-weight: 500; word-break: break-word; }
+  .event .del {
+    position: absolute;
+    top: 4px; right: 4px;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 6px;
+  }
+  .event .del:hover { color: #ff6b6b; background: rgba(255,107,107,0.1); }
+  .empty { color: var(--muted); font-size: 12px; text-align: center; padding: 14px 4px; opacity: .7; }
+
+  .add-day {
+    margin: 0 8px 8px;
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 8px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .add-day:hover { color: var(--text); border-color: var(--accent); }
+
+  /* Modal */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 100;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--panel);
+    width: 100%;
+    max-width: 440px;
+    border-radius: 18px 18px 0 0;
+    padding: 20px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    border: 1px solid var(--border);
+    animation: slideUp .2s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(30px); opacity: .5; } to { transform: translateY(0); opacity: 1; } }
+  .modal h2 { margin: 0 0 16px; font-size: 17px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  input, select {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 11px 12px;
+    font-size: 15px;
+    font-family: inherit;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+  .members {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .member {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--panel-2);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    padding: 7px 13px 7px 9px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .member .dot { width: 14px; height: 14px; border-radius: 50%; }
+  .member.sel { border-color: var(--text); }
+
+  .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .btn {
+    flex: 1;
+    border: none;
+    border-radius: 10px;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn.primary { background: var(--accent); color: #0b0d12; }
+  .btn.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  .btn:active { transform: scale(0.98); }
+
+  @media (max-width: 760px) {
+    .week { grid-template-columns: repeat(7, 78vw); }
+    header h1 .week-label { display: none; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Family Calendar <span class="week-label" id="weekLabel"></span></h1>
+    <button class="icon-btn nav" id="prevBtn" title="Previous week">‹</button>
+    <button class="icon-btn nav" id="todayBtn" title="This week">Today</button>
+    <button class="icon-btn nav" id="nextBtn" title="Next week">›</button>
+    <button class="icon-btn" id="fsBtn" title="Full screen">⛶</button>
+  </header>
+
+  <div class="filter-bar" id="filterBar"></div>
+
+  <main>
+    <div class="week" id="week"></div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <h2>Add Event</h2>
+      <label for="evTitle">Title</label>
+      <input id="evTitle" type="text" placeholder="e.g. Soccer practice" autocomplete="off">
+
+      <label for="evDay">Day</label>
+      <select id="evDay"></select>
+
+      <label for="evTime">Time</label>
+      <input id="evTime" type="time">
+
+      <label>Family member</label>
+      <div class="members" id="members"></div>
+
+      <div class="modal-actions">
+        <button class="btn ghost" id="cancelBtn">Cancel</button>
+        <button class="btn primary" id="saveBtn">Add Event</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "familyCalendar.v1";
+  var DAY_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var SHORT_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var MEMBERS = [
+    { name: "Mom",  color: "#ff6b9d" },
+    { name: "Dad",  color: "#5b9dff" },
+    { name: "Kids", color: "#36d399" },
+    { name: "Baby", color: "#f7b733" },
+    { name: "All",  color: "#b47bff" }
+  ];
+
+  var events = load();
+  var weekOffset = 0;          // weeks away from current week
+  var selectedMember = MEMBERS[0];
+  var activeFilter = null;     // member name to show, or null for everyone
+
+  var weekEl = document.getElementById("week");
+  var weekLabelEl = document.getElementById("weekLabel");
+  var filterBarEl = document.getElementById("filterBar");
+  var overlay = document.getElementById("overlay");
+
+  // --- Date helpers ---
+  function startOfWeek(date) {
+    var d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    d.setDate(d.getDate() - d.getDay()); // back to Sunday
+    return d;
+  }
+  function addDays(date, n) {
+    var d = new Date(date);
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+  function dateKey(date) {
+    var m = String(date.getMonth() + 1).padStart(2, "0");
+    var day = String(date.getDate()).padStart(2, "0");
+    return date.getFullYear() + "-" + m + "-" + day;
+  }
+  function sameDay(a, b) { return dateKey(a) === dateKey(b); }
+  function fmtTime(t) {
+    if (!t) return "";
+    var parts = t.split(":");
+    var h = parseInt(parts[0], 10);
+    var ampm = h >= 12 ? "PM" : "AM";
+    var h12 = h % 12 || 12;
+    return h12 + ":" + parts[1] + " " + ampm;
+  }
+
+  // --- Storage ---
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) { return {}; }
+  }
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(events)); } catch (e) {}
+  }
+
+  // --- Render ---
+  function render() {
+    var today = new Date();
+    var weekStart = addDays(startOfWeek(today), weekOffset * 7);
+    var weekEnd = addDays(weekStart, 6);
+
+    var opts = { month: "short", day: "numeric" };
+    weekLabelEl.textContent = "· " + weekStart.toLocaleDateString(undefined, opts) +
+      " – " + weekEnd.toLocaleDateString(undefined, opts);
+
+    weekEl.innerHTML = "";
+    for (var i = 0; i < 7; i++) {
+      var date = addDays(weekStart, i);
+      weekEl.appendChild(buildDay(date, sameDay(date, today)));
+    }
+  }
+
+  function renderFilters() {
+    filterBarEl.innerHTML = "";
+
+    var all = document.createElement("div");
+    all.className = "filter" + (activeFilter === null ? " active" : "");
+    all.textContent = "Everyone";
+    all.addEventListener("click", function () { setFilter(null); });
+    filterBarEl.appendChild(all);
+
+    MEMBERS.forEach(function (m) {
+      var chip = document.createElement("div");
+      chip.className = "filter" + (activeFilter === m.name ? " active" : "");
+      chip.innerHTML = '<span class="dot" style="background:' + m.color + '"></span>';
+      chip.appendChild(document.createTextNode(m.name));
+      chip.addEventListener("click", function () {
+        setFilter(activeFilter === m.name ? null : m.name);
+      });
+      filterBarEl.appendChild(chip);
+    });
+  }
+
+  function setFilter(name) {
+    activeFilter = name;
+    renderFilters();
+    render();
+  }
+
+  function buildDay(date, isToday) {
+    var key = dateKey(date);
+    var col = document.createElement("div");
+    col.className = "day" + (isToday ? " today" : "");
+
+    var head = document.createElement("div");
+    head.className = "day-head";
+    head.innerHTML = '<span class="day-name">' + SHORT_NAMES[date.getDay()] + '</span>' +
+                     '<span class="day-date">' + (date.getMonth() + 1) + '/' + date.getDate() + '</span>';
+    col.appendChild(head);
+
+    var list = document.createElement("div");
+    list.className = "events";
+
+    var dayEvents = (events[key] || []).filter(function (ev) {
+      return activeFilter === null || ev.member === activeFilter;
+    }).sort(function (a, b) {
+      return (a.time || "99").localeCompare(b.time || "99");
+    });
+
+    if (dayEvents.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = activeFilter ? "Nothing for " + activeFilter : "No events";
+      list.appendChild(empty);
+    } else {
+      dayEvents.forEach(function (ev) {
+        list.appendChild(buildEvent(key, ev));
+      });
+    }
+    col.appendChild(list);
+
+    var addBtn = document.createElement("button");
+    addBtn.className = "add-day";
+    addBtn.textContent = "+ Add event";
+    addBtn.addEventListener("click", function () { openModal(key); });
+    col.appendChild(addBtn);
+
+    return col;
+  }
+
+  function buildEvent(key, ev) {
+    var el = document.createElement("div");
+    el.className = "event";
+    el.style.borderLeftColor = ev.color || "var(--accent)";
+
+    var time = ev.time ? '<span class="time">' + fmtTime(ev.time) + ' · ' + ev.member + '</span>'
+                       : '<span class="time">' + ev.member + '</span>';
+    el.innerHTML = time + '<span class="title"></span>';
+    el.querySelector(".title").textContent = ev.title;
+
+    var del = document.createElement("button");
+    del.className = "del";
+    del.innerHTML = "×";
+    del.title = "Delete";
+    del.addEventListener("click", function () {
+      events[key] = (events[key] || []).filter(function (e) { return e.id !== ev.id; });
+      if (events[key].length === 0) delete events[key];
+      save();
+      render();
+    });
+    el.appendChild(del);
+    return el;
+  }
+
+  // --- Modal ---
+  function openModal(dayKey) {
+    buildDayOptions(dayKey);
+    buildMemberChips();
+    document.getElementById("evTitle").value = "";
+    var now = new Date();
+    document.getElementById("evTime").value =
+      String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    overlay.classList.add("open");
+    setTimeout(function () { document.getElementById("evTitle").focus(); }, 50);
+  }
+  function closeModal() { overlay.classList.remove("open"); }
+
+  function buildDayOptions(selectedKey) {
+    var sel = document.getElementById("evDay");
+    sel.innerHTML = "";
+    var weekStart = addDays(startOfWeek(new Date()), weekOffset * 7);
+    for (var i = 0; i < 7; i++) {
+      var date = addDays(weekStart, i);
+      var key = dateKey(date);
+      var opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = DAY_NAMES[date.getDay()] + " " + (date.getMonth() + 1) + "/" + date.getDate();
+      if (key === selectedKey) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  function buildMemberChips() {
+    var wrap = document.getElementById("members");
+    wrap.innerHTML = "";
+    MEMBERS.forEach(function (m) {
+      var chip = document.createElement("div");
+      chip.className = "member" + (m === selectedMember ? " sel" : "");
+      chip.innerHTML = '<span class="dot" style="background:' + m.color + '"></span>' + m.name;
+      chip.addEventListener("click", function () {
+        selectedMember = m;
+        wrap.querySelectorAll(".member").forEach(function (c) { c.classList.remove("sel"); });
+        chip.classList.add("sel");
+      });
+      wrap.appendChild(chip);
+    });
+  }
+
+  function saveEvent() {
+    var title = document.getElementById("evTitle").value.trim();
+    if (!title) { document.getElementById("evTitle").focus(); return; }
+    var key = document.getElementById("evDay").value;
+    var time = document.getElementById("evTime").value;
+
+    if (!events[key]) events[key] = [];
+    events[key].push({
+      id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+      title: title,
+      time: time,
+      member: selectedMember.name,
+      color: selectedMember.color
+    });
+    save();
+    closeModal();
+    render();
+  }
+
+  // --- Full screen ---
+  function toggleFullscreen() {
+    var el = document.documentElement;
+    if (!document.fullscreenElement) {
+      (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+    }
+  }
+
+  // --- Events wiring ---
+  document.getElementById("prevBtn").addEventListener("click", function () { weekOffset--; render(); });
+  document.getElementById("nextBtn").addEventListener("click", function () { weekOffset++; render(); });
+  document.getElementById("todayBtn").addEventListener("click", function () { weekOffset = 0; render(); });
+  document.getElementById("fsBtn").addEventListener("click", toggleFullscreen);
+  document.getElementById("saveBtn").addEventListener("click", saveEvent);
+  document.getElementById("cancelBtn").addEventListener("click", closeModal);
+  overlay.addEventListener("click", function (e) { if (e.target === overlay) closeModal(); });
+  document.getElementById("evTitle").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") saveEvent();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && overlay.classList.contains("open")) closeModal();
+  });
+
+  renderFilters();
+  render();
+})();
+</script>
+</body>
+</html>
